@@ -183,6 +183,13 @@ async function notifyManager(cfg, env, io, mgrKey, user, event) {
 
 async function setup(req, env, io) {
   if (!env.BOT_TOKEN) return reply('Не знайдено ключ бота. Додайте BOT_TOKEN в Environment на Render.', 500);
+  // Захист: ключ має бути саме від цього бота, щоб не зачепити інших ботів.
+  const me = await tg(env, io, 'getMe', {});
+  const meName = String((me.result && me.result.username) || '').toLowerCase();
+  if (!me.ok) return reply('Ключ бота не підходить. Перевірте BOT_TOKEN. Нічого не змінено.', 400);
+  if (meName !== BOT_USERNAME) {
+    return reply(`Це ключ іншого бота (@${meName}). Потрібен ключ @${BOT_USERNAME}. Нічого не змінено.`, 400);
+  }
   const cfg = config(env, req.origin);
   const webhook = await tg(env, io, 'setWebhook', {
     url: req.origin + '/tg',
