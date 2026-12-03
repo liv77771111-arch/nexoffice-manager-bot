@@ -23,6 +23,7 @@ const SHORT_DESCRIPTION = 'Демо системи НОРМА — облік п�
 const memory = {
   managerIds: new Map(), // адреса менеджера -> код у Telegram
   clientManager: new Map(), // клієнт -> адреса його менеджера
+  clientSource: new Map(), // клієнт -> 'site', якщо прийшов із сайту
   notified: new Set(), // щоб те саме сповіщення не приходило двічі
 };
 
@@ -69,8 +70,11 @@ async function onMessage(msg, cfg, env, io) {
   const msgText = msg.text || '';
   const isStart = /^\/start\b/.test(msgText);
   const m = msgText.match(/^\/start(?:@\w+)?\s+([A-Za-z0-9_-]{1,64})/);
-  let linkKey = m ? m[1].toLowerCase() : '';
-  if (!cfg.managers[linkKey]) linkKey = '';
+  const param = m ? m[1].toLowerCase() : '';
+  const linkKey = cfg.managers[param] ? param : '';
+  // Посилання з сайту (?start=site): без імені менеджера.
+  const fromSite = param === 'site';
+  if (fromSite) memory.clientSource.set(from.id, 'site');
 
   // Менеджера бот упізнає за його адресою в Telegram.
   const login = (from.username || '').toLowerCase();
@@ -94,7 +98,7 @@ async function onMessage(msg, cfg, env, io) {
   }
 
   if (linkKey) memory.clientManager.set(from.id, linkKey);
-  const mgrKey = linkKey || memory.clientManager.get(from.id) || '';
+  const mgrKey = linkKey || (fromSite ? '' : memory.clientManager.get(from.id) || '');
   const mgr = cfg.managers[mgrKey] || null;
 
   if (isStart) {
@@ -161,7 +165,9 @@ async function notifyManager(cfg, env, io, mgrKey, user, event) {
     ? `${esc(name)} (@${esc(user.username)})`
     : `<a href="tg://user?id=${user.id}">${esc(name)}</a>`;
   const lines = [`Клієнт ${event}: ${who}`];
-  if (!mgrKey) lines.push('Прийшов без посилання менеджера.');
+  if (!mgrKey) {
+    lines.push(memory.clientSource.get(user.id) === 'site' ? 'Прийшов із сайту.' : 'Прийшов без посилання менеджера.');
+  }
 
   const key = mgrKey || cfg.defaultKey;
   let target = chatOf(cfg, key);
